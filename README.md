@@ -82,6 +82,20 @@ if err != nil {
 }
 ```
 
+### Get an XPath for an element.
+
+`ElementXPath` gives a path back to an element in the same document, without
+requiring namespace prefixes. The path is positional, so edits to the tree
+can change it.
+
+```go
+if item := xmlquery.FindOne(doc, "//item[2]"); item != nil {
+    path := item.ElementXPath()
+    sameItem := xmlquery.FindOne(doc, path)
+    fmt.Println(sameItem == item)
+}
+```
+
 #### Parse an XML from URL.
 
 ```go
