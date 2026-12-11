@@ -766,3 +766,26 @@ func TestProcessingInstructionStructure(t *testing.T) {
 		}
 	})
 }
+
+func TestPrefixAndCDATAWithDeclaredCharset(t *testing.T) {
+	s := `<?xml version="1.0" encoding="ISO-8859-1"?>` +
+		"<a:r xmlns:a=\"urn:test\"><a:x>caf\xe9</a:x><y><![CDATA[<b>]]></y></a:r>"
+	expected := `<a:r xmlns:a="urn:test"><a:x>café</a:x><y><![CDATA[<b>]]></y></a:r>`
+
+	doc, err := Parse(strings.NewReader(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	testValue(t, doc.LastChild.OutputXML(true), expected)
+	testValue(t, len(Find(doc, "//a:x")), 1)
+
+	sp, err := CreateStreamParser(strings.NewReader(s), "//a:x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := sp.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	testValue(t, n.OutputXML(true), `<a:x>café</a:x>`)
+}
