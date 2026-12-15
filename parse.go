@@ -130,6 +130,24 @@ func createParser(r io.Reader) *parser {
 	return p
 }
 
+// cacheConvertedInput moves the token cache behind the charset reader. The
+// charset reader reads ahead of the decoder, so a cache in front of it does not
+// hold the bytes of the current token.
+func (p *parser) cacheConvertedInput() {
+	charsetReader := p.decoder.CharsetReader
+	if charsetReader == nil {
+		return
+	}
+	p.decoder.CharsetReader = func(label string, input io.Reader) (io.Reader, error) {
+		converted, err := charsetReader(label, input)
+		if err != nil || converted == nil {
+			return converted, err
+		}
+		p.reader = newCachedReader(bufio.NewReader(converted))
+		return p.reader, nil
+	}
+}
+
 // lineNumberAtOffset returns the 1-based source line at the start of a token.
 func (p *parser) lineNumberAtOffset(offset int64) int {
 	if len(p.lineStarts) == 0 {
