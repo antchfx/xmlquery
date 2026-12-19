@@ -804,6 +804,29 @@ func TestOutputXMLWithXMLInCDATA(t *testing.T) {
 	}
 }
 
+func TestOutputXMLWithCDATATerminator(t *testing.T) {
+	for _, data := range []string{
+		"<note><![CDATA[one & two]]></note>",
+		"]]>text]]>]]>",
+	} {
+		root := &Node{Type: ElementNode, Data: "root"}
+		AddChild(root, &Node{Type: CharDataNode, Data: data})
+
+		out := root.OutputXML(true)
+		if !strings.Contains(out, "]]]]><![CDATA[>") {
+			t.Errorf("expected adjacent CDATA sections in %q", out)
+		}
+		var got string
+		if err := xml.Unmarshal([]byte(out), &got); err != nil {
+			t.Errorf("invalid XML %q: %v", out, err)
+			continue
+		}
+		if got != data {
+			t.Errorf("decoded %q, want %q", got, data)
+		}
+	}
+}
+
 func TestOutputXMLWithDefaultOptions(t *testing.T) {
 	s := `<?xml version="1.0" encoding="utf-8"?><node><empty></empty></node>`
 	expected := `<?xml version="1.0" encoding="utf-8"?><node><empty></empty></node>`
