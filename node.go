@@ -265,7 +265,9 @@ func outputXML(w io.Writer, n *Node, preserveSpaces bool, config *outputConfigur
 		_, err = io.WriteString(w, textEscaper.Replace(n.sanitizedData(preserveSpaces)))
 		return
 	case CharDataNode:
-		_, err = fmt.Fprintf(w, "<![CDATA[%v]]>", n.Data)
+		// Split embedded terminators across adjacent CDATA sections.
+		data := strings.ReplaceAll(n.Data, "]]>", "]]]]><![CDATA[>")
+		_, err = fmt.Fprintf(w, "<![CDATA[%v]]>", data)
 		return
 	case CommentNode:
 		if !config.skipComments {
