@@ -316,7 +316,14 @@ func outputXML(w io.Writer, n *Node, preserveSpaces bool, config *outputConfigur
 			return
 		}
 
-		_, err = fmt.Fprintf(w, `"%v"`, attrEscaper.Replace(attr.Value))
+		value := attr.Value
+		if n.Type == DeclarationNode && attr.Name.Local == "encoding" &&
+			!strings.EqualFold(value, "utf-8") && !strings.EqualFold(value, "utf8") {
+			// The output is UTF-8, whatever encoding the source document was in.
+			value = "UTF-8"
+		}
+
+		_, err = fmt.Fprintf(w, `"%v"`, attrEscaper.Replace(value))
 		if err != nil {
 			return
 		}
