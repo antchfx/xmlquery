@@ -994,3 +994,19 @@ func TestMoveToRootClearsAttributeCursor(t *testing.T) {
 		}
 	}
 }
+
+func TestOutputXMLDeclaresUTF8AfterCharsetConversion(t *testing.T) {
+	s := "<?xml version='1.0' encoding='ISO-8859-1'?><a b=\"\xe9\">\xe9</a>"
+	doc, err := Parse(strings.NewReader(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := doc.OutputXML(false)
+	testValue(t, output, `<?xml version="1.0" encoding="UTF-8"?><a b="é">é</a>`)
+
+	doc, err = Parse(strings.NewReader(output))
+	if err != nil {
+		t.Fatal(err)
+	}
+	testValue(t, doc.SelectElement("a").InnerText(), "é")
+}
