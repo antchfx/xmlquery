@@ -18,6 +18,10 @@ import (
 
 var xmlMIMERegex = regexp.MustCompile(`(?i)((application|image|message|model)/((\w|\.|-)+\+?)?|text/)(wb)?xml`)
 
+// procInstRegex matches a quoted attribute of a processing instruction, or else
+// the next word. The name and value of a quoted attribute are in the submatches.
+var procInstRegex = regexp.MustCompile(`([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')(?:\s|$)|\S+`)
+
 // LoadURL loads the XML document from the specified URL.
 func LoadURL(url string) (*Node, error) {
 	resp, err := http.Get(url)
@@ -373,11 +377,11 @@ func (p *parser) parse() (*Node, error) {
 				level = p.level + 1
 			}
 			node := &Node{Type: DeclarationNode, Data: tok.Target, level: level, LineNumber: lineNumber}
-			pairs := strings.Split(string(tok.Inst), " ")
-			for _, pair := range pairs {
-				pair = strings.TrimSpace(pair)
-				if i := strings.Index(pair, "="); i > 0 {
-					AddAttr(node, pair[:i], strings.Trim(pair[i+1:], `"'`))
+			for _, m := range procInstRegex.FindAllStringSubmatch(string(tok.Inst), -1) {
+				if m[1] != "" {
+					AddAttr(node, m[1], m[2]+m[3])
+				} else if i := strings.Index(m[0], "="); i > 0 {
+					AddAttr(node, m[0][:i], strings.Trim(m[0][i+1:], `"'`))
 				}
 			}
 			if tok.Target != "xml" {

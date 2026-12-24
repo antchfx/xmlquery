@@ -241,6 +241,98 @@ func TestMultipleProcInst(t *testing.T) {
 	}
 }
 
+func TestProcInstAttributes(t *testing.T) {
+	tests := []struct {
+		name string
+		inst string
+		want string
+	}{
+		{"space", `version="1.0" encoding="UTF-8"`, `[version=1.0][encoding=UTF-8]`},
+		{"newline", "version=\"1.0\"\nencoding=\"UTF-8\"", `[version=1.0][encoding=UTF-8]`},
+		{"tab", "version=\"1.0\"\tencoding='UTF-8'", `[version=1.0][encoding=UTF-8]`},
+		{"CRLF and indent", "version='1.0'\r\n\tencoding='UTF-8'\r\n", `[version=1.0][encoding=UTF-8]`},
+		{"space around equals", `version = "1.0" encoding= 'UTF-8' standalone ="yes"`, `[version=1.0][encoding=UTF-8][standalone=yes]`},
+		{"newline around equals", "version\n=\n\"1.0\"", `[version=1.0]`},
+		{"space in value", `title="My Style" alt='a  b' href="a.xsl"`, `[title=My Style][alt=a  b][href=a.xsl]`},
+		{"markup in value", `a="x > y" b='p = q' c="d='e f'"`, `[a=x > y][b=p = q][c=d='e f']`},
+		{"empty value", `a="" b='' c="d"`, `[a=][b=][c=d]`},
+		{"repeated name", `a="1" a="2"`, `[a=1]`},
+		// Data that is not a list of quoted attributes.
+		{"unquoted", `a=b c=d=e`, `[a=b][c=d=e]`},
+		{"no value", `a b= c="d"`, `[b=][c=d]`},
+		{"no name", `="a" =b c="d"`, `[c=d]`},
+		{"unclosed quote", `a="b c`, `[a=b]`},
+		{"unclosed quote before attribute", `a="b c="d"`, `[a=b][c=d]`},
+		{"text after quote", `a="b"; c="d"`, `[a=b";][c=d]`},
+		{"code", `echo 1; if ($a == "b c") $d = 2;`, ``},
+		{"empty", ``, ``},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := "<root><?pi " + tt.inst + "?></root>"
+			doc, err := Parse(strings.NewReader(s))
+			if err != nil {
+				t.Fatal(err)
+			}
+			pi := doc.LastChild.FirstChild
+			var got string
+			for _, attr := range pi.Attr {
+				got += "[" + attr.Name.Local + "=" + attr.Value + "]"
+			}
+			if got != tt.want {
+				t.Errorf("attributes: expected %q but got %q", tt.want, got)
+			}
+			// The instruction itself is always written back as it was read.
+			inst := strings.TrimSpace(tt.inst)
+			want := "<?pi " + inst + "?>"
+			if inst == "" {
+				want = "<?pi?>"
+			}
+			if got := pi.OutputXML(true); got != want {
+				t.Errorf("output: expected %q but got %q", want, got)
+			}
+		})
+	}
+}
+
+func TestDeclarationWhitespace(t *testing.T) {
+	want := `<?xml version="1.0" encoding="UTF-8"?><a><b>c</b></a>`
+	for _, declaration := range []string{
+		`<?xml version="1.0" encoding="UTF-8"?>`,
+		"<?xml version=\"1.0\"\nencoding=\"UTF-8\"?>",
+		"<?xml version='1.0'\r\n\tencoding='UTF-8' ?>",
+		`<?xml version = "1.0" encoding = "UTF-8"?>`,
+	} {
+		s := declaration + `<a><b>c</b></a>`
+		doc, err := Parse(strings.NewReader(s))
+		if err != nil {
+			t.Fatalf("%q: %v", s, err)
+		}
+		got := doc.OutputXML(true)
+		if got != want {
+			t.Errorf("%q: expected %q but got %q", s, want, got)
+		}
+		doc, err = Parse(strings.NewReader(got))
+		if err != nil {
+			t.Errorf("%q: output does not parse: %v", s, err)
+		} else if again := doc.OutputXML(true); again != want {
+			t.Errorf("%q: expected %q after a second pass but got %q", s, want, again)
+		}
+
+		sp, err := CreateStreamParser(strings.NewReader(s), "/a/b")
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, err := sp.Read()
+		if err != nil {
+			t.Fatalf("%q: %v", s, err)
+		}
+		if got := GetRoot(n).FirstChild.SelectAttr("encoding"); got != "UTF-8" {
+			t.Errorf("%q: expected stream encoding UTF-8 but got %q", s, got)
+		}
+	}
+}
+
 func TestParse(t *testing.T) {
 	s := `<?xml version="1.0" encoding="UTF-8"?>
 <bookstore>
