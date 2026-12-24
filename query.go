@@ -5,11 +5,45 @@ package xmlquery
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"unsafe"
 
 	"github.com/antchfx/xpath"
 )
+
+// ElementXPath returns an absolute XPath that selects n from its current
+// document. It uses positions (for example, /*[1]/*[2]), so namespace bindings
+// are not needed. Editing the tree can change the path. For nil, non-element
+// nodes, or elements not attached to a document, it returns an empty string.
+func (n *Node) ElementXPath() string {
+	if n == nil || n.Type != ElementNode {
+		return ""
+	}
+	var steps []string
+	for n.Type == ElementNode {
+		if n.Parent == nil {
+			return ""
+		}
+		pos := 1
+		for prev := n.PrevSibling; prev != nil; prev = prev.PrevSibling {
+			// The XPath navigator also exposes processing instructions as elements.
+			if prev.Type == ElementNode || prev.Type == ProcessingInstruction {
+				pos++
+			}
+		}
+		steps = append(steps, "/*["+strconv.Itoa(pos)+"]")
+		n = n.Parent
+	}
+	if n.Type != DocumentNode {
+		return ""
+	}
+	var path strings.Builder
+	for i := len(steps) - 1; i >= 0; i-- {
+		path.WriteString(steps[i])
+	}
+	return path.String()
+}
 
 // SelectElements finds child elements with the specified name.
 func (n *Node) SelectElements(name string) []*Node {
