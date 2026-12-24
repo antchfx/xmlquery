@@ -1,6 +1,7 @@
 package xmlquery
 
 import (
+	"encoding/xml"
 	"fmt"
 	"io"
 	"net/http"
@@ -837,4 +838,44 @@ func TestPrefixAndCDATAWithDeclaredCharset(t *testing.T) {
 		t.Fatal(err)
 	}
 	testValue(t, n.OutputXML(true), `<a:x>café</a:x>`)
+}
+
+func TestOutputXMLEditedCDATAWithNestedTerminator(t *testing.T) {
+	const src = `<root><![CDATA[before]]></root>`
+	doc, err := Parse(strings.NewReader(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := FindOne(doc, "/root")
+	cd := root.FirstChild
+	if cd == nil || cd.Type != CharDataNode {
+		t.Fatalf("expected CharDataNode, got %+v", cd)
+	}
+
+	const payload = `<note><![CDATA[one & two]]></note>]]]]><tail/>`
+	cd.Data = payload
+
+	out := doc.OutputXML(false)
+	var got string
+	if err := xml.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("invalid XML %q: %v", out, err)
+	}
+	if got != payload {
+		t.Fatalf("decoded %q, want %q", got, payload)
+	}
+
+	doc2, err := Parse(strings.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := FindOne(doc2, "/root/tail"); n != nil {
+		t.Fatal("CDATA content leaked into markup")
+	}
+
+	old := `<root><![CDATA[` + payload + `]]></root>`
+	if err := xml.Unmarshal([]byte(old), &got); err == nil {
+		t.Errorf("expected xml.Unmarshal to reject the pre-fix output: %q", old)
+	} else {
+		t.Logf("old=%s err=%v", old, err)
+	}
 }
