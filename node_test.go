@@ -1010,3 +1010,27 @@ func TestOutputXMLDeclaresUTF8AfterCharsetConversion(t *testing.T) {
 	}
 	testValue(t, doc.SelectElement("a").InnerText(), "é")
 }
+
+func TestOutputXMLDeclarationEncoding(t *testing.T) {
+	// Encoding declared in the source => encoding declared in the output.
+	for declared, want := range map[string]string{
+		"utf-8":        "utf-8",
+		"UTF-8":        "UTF-8",
+		"utf8":         "utf8",
+		"US-ASCII":     "UTF-8",
+		"windows-1251": "UTF-8",
+	} {
+		s := `<?xml version="1.0" encoding="` + declared + `"?><a>&#233;</a>`
+		doc, err := Parse(strings.NewReader(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		testValue(t, doc.OutputXML(false), `<?xml version="1.0" encoding="`+want+`"?><a>é</a>`)
+	}
+
+	doc, err := Parse(strings.NewReader(`<?xml version="1.0"?><a encoding="ISO-8859-1"></a>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	testValue(t, doc.OutputXML(false), `<?xml version="1.0"?><a encoding="ISO-8859-1"></a>`)
+}
