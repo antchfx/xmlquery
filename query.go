@@ -256,8 +256,13 @@ func (x *NodeNavigator) MoveToChild() bool {
 		return false
 	}
 	if node := x.curr.FirstChild; node != nil {
+		curr := x.curr
 		x.curr = node
-		return true
+		// The XML declaration is not a node in the XPath data model.
+		if node.Type != DeclarationNode || x.MoveToNext() {
+			return true
+		}
+		x.curr = curr
 	}
 	return false
 }
@@ -269,6 +274,7 @@ func (x *NodeNavigator) MoveToFirst() bool {
 	} else if x.curr.PrevSibling == nil {
 		return false
 	}
+	curr := x.curr
 	for {
 		node := x.curr.PrevSibling
 		if node == nil {
@@ -276,7 +282,10 @@ func (x *NodeNavigator) MoveToFirst() bool {
 		}
 		x.curr = node
 	}
-	return true
+	if x.curr.Type == DeclarationNode {
+		x.MoveToNext()
+	}
+	return x.curr != curr
 }
 
 func (x *NodeNavigator) String() string {
@@ -290,7 +299,7 @@ func (x *NodeNavigator) MoveToNext() bool {
 	}
 	for node := x.curr.NextSibling; node != nil; node = x.curr.NextSibling {
 		x.curr = node
-		if x.curr.Type != TextNode || strings.TrimSpace(x.curr.Data) != "" {
+		if x.curr.Type != DeclarationNode && (x.curr.Type != TextNode || strings.TrimSpace(x.curr.Data) != "") {
 			return true
 		}
 	}
@@ -304,7 +313,7 @@ func (x *NodeNavigator) MoveToPrevious() bool {
 	}
 	for node := x.curr.PrevSibling; node != nil; node = x.curr.PrevSibling {
 		x.curr = node
-		if x.curr.Type != TextNode || strings.TrimSpace(x.curr.Data) != "" {
+		if x.curr.Type != DeclarationNode && (x.curr.Type != TextNode || strings.TrimSpace(x.curr.Data) != "") {
 			return true
 		}
 	}

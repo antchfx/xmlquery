@@ -195,6 +195,46 @@ func TestMissingTextNodes(t *testing.T) {
 	}
 }
 
+func TestXPathSkipsDeclarationNode(t *testing.T) {
+	// The XML declaration is not a node in the XPath data model: the root
+	// node's children are the document element, comments and processing
+	// instructions (XPath 1.0 section 5.1).
+	for _, tc := range []struct {
+		doc  string
+		expr string
+		want interface{}
+	}{
+		{`<?xml version="1.0"?><r><a/><b/></r>`, `count(/node())`, float64(1)},
+		{`<?xml version="1.0"?><r><a/><b/></r>`, `name(/node()[1])`, "r"},
+		{`<?xml version="1.0"?><r><a/><b/></r>`, `count(//following::*)`, float64(1)},
+		{`<?xml version="1.0"?><r><a/><b/></r>`, `count(/r/preceding::node())`, float64(0)},
+		{`<?xml version="1.0"?><r><a/><b/></r>`, `count(/r/preceding-sibling::node())`, float64(0)},
+		{`<r><a/><b/></r>`, `count(/node())`, float64(1)},
+		{"<?xml version=\"1.0\"?>\n<!--c-->\n<r/>", `count(/node())`, float64(2)},
+		{"<?xml version=\"1.0\"?>\n<!--c-->\n<r/>", `string(/node()[1])`, "c"},
+		{"<?xml version=\"1.0\"?>\n<!--c-->\n<r/>", `count(/node()[last()])`, float64(1)},
+		{"<?xml version=\"1.0\"?>\n<!--c-->\n<r/>", `count(/comment()/preceding-sibling::node())`, float64(0)},
+		// Parse also accepts a declaration after other nodes.
+		{`<!--c--><?xml version="1.0"?><r/>`, `count(/node())`, float64(2)},
+	} {
+		t.Run(tc.expr, func(t *testing.T) {
+			got := xpath.MustCompile(tc.expr).Evaluate(CreateXPathNavigator(loadXML(tc.doc)))
+			if got != tc.want {
+				t.Errorf("%q: got %#v, want %#v", tc.doc, got, tc.want)
+			}
+		})
+	}
+	// A failed move leaves the navigator where it was.
+	nav := CreateXPathNavigator(loadXML(`<r><?xml version="1.0"?></r>`))
+	if !nav.MoveToChild() || nav.MoveToChild() || nav.LocalName() != "r" {
+		t.Errorf("MoveToChild() over a declaration-only element moved to %q", nav.LocalName())
+	}
+	// The declaration is still part of the document tree.
+	if out := loadXML(`<?xml version="1.0"?><r/>`).OutputXML(true); out != `<?xml version="1.0"?><r></r>` {
+		t.Errorf("OutputXML() = %q", out)
+	}
+}
+
 func TestXPathAttributeAxisExcludesNamespaceDeclarations(t *testing.T) {
 	doc, err := Parse(strings.NewReader(`<root xmlns="urn:default" xmlns:p="urn:test" id="1" xml:lang="en" p:code="x" p:xmlns="ordinary"/>`))
 	if err != nil {
