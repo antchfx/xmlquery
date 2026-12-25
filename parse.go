@@ -162,6 +162,51 @@ func (p *parser) lineNumberAtOffset(offset int64) int {
 	})
 }
 
+// tagNames returns the name of the element and the names of its attributes as
+// they are written in a start tag. The opening "<" is optional, and the list is
+// shorter if the tag is cut off.
+func tagNames(tag []byte) [][]byte {
+	const space = " \t\r\n"
+	var names [][]byte
+	tag = bytes.TrimPrefix(tag, []byte("<"))
+	for {
+		tag = bytes.TrimLeft(tag, space+"/")
+		end := bytes.IndexAny(tag, space+"=/>")
+		if end < 1 {
+			return names
+		}
+		names = append(names, tag[:end])
+		tag = bytes.TrimLeft(tag[end:], space)
+		if len(tag) == 0 || tag[0] != '=' {
+			continue
+		}
+		tag = bytes.TrimLeft(tag[1:], space)
+		if len(tag) == 0 {
+			return names
+		}
+		if quote := tag[0]; quote == '"' || quote == '\'' {
+			tag = tag[1:]
+			end = bytes.IndexByte(tag, quote) + 1
+		} else {
+			end = bytes.IndexAny(tag, space+">")
+		}
+		if end < 1 {
+			return names
+		}
+		tag = tag[end:]
+	}
+}
+
+// sourcePrefix returns the prefix of a name from the source, and whether the
+// name has a prefix and the given local part.
+func sourcePrefix(name []byte, local string) (string, bool) {
+	i := bytes.IndexByte(name, ':')
+	if i < 1 || string(name[i+1:]) != local {
+		return "", false
+	}
+	return string(name[:i]), true
+}
+
 func (p *parser) parse() (*Node, error) {
 	p.once.Do(func() {
 		p.space2prefix = map[string]*xmlnsPrefix{"http://www.w3.org/XML/1998/namespace": {name: "xml", level: 0}}
@@ -229,11 +274,19 @@ func (p *parser) parse() (*Node, error) {
 				}
 			}
 
+			// Several prefixes can be bound to one namespace, so take the prefixes
+			// from the source of the tag.
+			names := tagNames(p.reader.Cache())
 			attributes := make([]Attr, len(tok.Attr))
 			for i, att := range tok.Attr {
 				name := att.Name
 				if prefix, ok := p.space2prefix[name.Space]; ok {
 					name.Space = prefix.name
+					if i+1 < len(names) {
+						if source, ok := sourcePrefix(names[i+1], name.Local); ok {
+							name.Space = source
+						}
+					}
 				}
 				attributes[i] = Attr{
 					Name:         name,
@@ -262,13 +315,8 @@ func (p *parser) parse() (*Node, error) {
 				AddSibling(p.prev.Parent, node)
 			}
 
-			if node.NamespaceURI != "" {
-				if v, ok := p.space2prefix[node.NamespaceURI]; ok {
-					cached := string(p.reader.CacheWithLimit(len(v.name) + len(node.Data) + 2))
-					if strings.HasPrefix(cached, fmt.Sprintf("%s:%s", v.name, node.Data)) || strings.HasPrefix(cached, fmt.Sprintf("<%s:%s", v.name, node.Data)) {
-						node.Prefix = v.name
-					}
-				}
+			if _, ok := p.space2prefix[node.NamespaceURI]; ok && len(names) > 0 {
+				node.Prefix, _ = sourcePrefix(names[0], node.Data)
 			}
 			// If we're in the streaming mode, we need to remember the node if it is the target node
 			// so that when we finish processing the node's EndElement, we know how/what to return to

@@ -102,3 +102,31 @@ func TestNestedNamespaceAliasScope(t *testing.T) {
 		}
 	}
 }
+
+func TestPrefixesBoundToTheSameNamespace(t *testing.T) {
+	for _, input := range []string{
+		`<a:root xmlns:a="urn:test" xmlns:b="urn:test" a:id="1"><b:item b:id="2" id="3"></b:item></a:root>`,
+		`<b:root xmlns:b="urn:test" xmlns="urn:test" b:id="1"><item b:id="2" id="3"></item></b:root>`,
+		`<root xmlns="urn:test" xmlns:b="urn:test" note="a &gt; b:id=" b:id="1"><b:item id="3"></b:item></root>`,
+	} {
+		doc, err := Parse(strings.NewReader(input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := FindOne(doc, "/*").OutputXML(true); got != input {
+			t.Errorf("got  %s\nwant %s", got, input)
+		}
+	}
+}
+
+func TestSourcePrefixesOfAnyTagFormat(t *testing.T) {
+	input := "<?xml version='1.0' encoding='ISO-8859-1'?>\n<b:root\r\n\txmlns:b = 'urn:test'  xmlns:a='urn:test'\n\tnote='\"\xe9/>' b:id\n=\n'1'/>"
+	doc, err := Parse(strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := FindOne(doc, "/b:root")
+	if n == nil || n.Prefix != "b" || n.SelectAttr("b:id") != "1" || n.SelectAttr("note") != `"é/>` {
+		t.Errorf("unexpected node: %#v", n)
+	}
+}
