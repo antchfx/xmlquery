@@ -469,8 +469,50 @@ func (n *Node) RemoveAttr(key string) bool {
 	return false
 }
 
+// detachNode unlinks n from its current position in a tree, if any, so
+// that re-inserting it elsewhere does not leave it reachable from both
+// its old and new parents (or corrupt the sibling chain it came from).
+func detachNode(n *Node) {
+	if n.Parent != nil {
+		RemoveFromTree(n)
+		return
+	}
+	if n.PrevSibling != nil {
+		n.PrevSibling.NextSibling = n.NextSibling
+	}
+	if n.NextSibling != nil {
+		n.NextSibling.PrevSibling = n.PrevSibling
+	}
+	n.PrevSibling = nil
+	n.NextSibling = nil
+}
+
+// isAncestorOrSelf reports whether n is node itself or one of its ancestors,
+// in which case inserting n below node would create a cycle.
+func isAncestorOrSelf(n, node *Node) bool {
+	for ; node != nil; node = node.Parent {
+		if node == n {
+			return true
+		}
+	}
+	return false
+}
+
+func setLevel(n *Node, level int) {
+	n.level = level
+	for child := n.FirstChild; child != nil; child = child.NextSibling {
+		setLevel(child, level+1)
+	}
+}
+
 // AddChild adds a new node 'n' to a node 'parent' as its last child.
+// If n is already part of a tree, it is moved from its current position.
 func AddChild(parent, n *Node) {
+	if isAncestorOrSelf(n, parent) {
+		return
+	}
+	detachNode(n)
+	setLevel(n, parent.level+1)
 	n.Parent = parent
 	n.NextSibling = nil
 	if parent.FirstChild == nil {
@@ -485,10 +527,16 @@ func AddChild(parent, n *Node) {
 }
 
 // AddSibling adds a new node 'n' as a last node of sibling chain for a given node 'sibling'.
+// If n is already part of a tree, it is moved from its current position.
 func AddSibling(sibling, n *Node) {
+	if isAncestorOrSelf(n, sibling) {
+		return
+	}
+	detachNode(n)
 	for t := sibling.NextSibling; t != nil; t = t.NextSibling {
 		sibling = t
 	}
+	setLevel(n, sibling.level)
 	n.Parent = sibling.Parent
 	sibling.NextSibling = n
 	n.PrevSibling = sibling
@@ -499,7 +547,13 @@ func AddSibling(sibling, n *Node) {
 }
 
 // AddImmediateSibling adds a new node 'n' as immediate sibling a given node 'sibling'.
+// If n is already part of a tree, it is moved from its current position.
 func AddImmediateSibling(sibling, n *Node) {
+	if isAncestorOrSelf(n, sibling) {
+		return
+	}
+	detachNode(n)
+	setLevel(n, sibling.level)
 	n.Parent = sibling.Parent
 	n.NextSibling = sibling.NextSibling
 	sibling.NextSibling = n

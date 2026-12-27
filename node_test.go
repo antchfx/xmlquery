@@ -1057,3 +1057,41 @@ func TestOutputXMLDeclarationEncoding(t *testing.T) {
 	}
 	testValue(t, doc.OutputXML(false), `<?xml version="1.0"?><a encoding="ISO-8859-1"></a>`)
 }
+
+func TestAddChildMovesExistingNode(t *testing.T) {
+	doc, err := Parse(strings.NewReader(`<root><x><m><deep/></m></x><y/></root>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := FindOne(doc, "//m")
+	y := FindOne(doc, "//y")
+	AddChild(y, m)
+	testValue(t, doc.OutputXML(false), `<?xml version="1.0"?><root><x></x><y><m><deep></deep></m></y></root>`)
+	if m.Parent != y || m.Level() != y.Level()+1 {
+		t.Errorf("moved node parent/level = %v/%d, want y/%d", m.Parent, m.Level(), y.Level()+1)
+	}
+	if deep := FindOne(doc, "//deep"); deep.Level() != m.Level()+1 {
+		t.Errorf("moved subtree level = %d, want %d", deep.Level(), m.Level()+1)
+	}
+	// Moving a node below itself would create a cycle; the tree must stay intact.
+	AddChild(m, y)
+	testValue(t, doc.OutputXML(false), `<?xml version="1.0"?><root><x></x><y><m><deep></deep></m></y></root>`)
+}
+
+func TestAddSiblingMovesExistingNode(t *testing.T) {
+	doc, err := Parse(strings.NewReader(`<root><a/><b/><c/></root>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := FindOne(doc, "//a")
+	b := FindOne(doc, "//b")
+	AddImmediateSibling(b, a)
+	testValue(t, doc.OutputXML(false), `<?xml version="1.0"?><root><b></b><a></a><c></c></root>`)
+
+	c := FindOne(doc, "//c")
+	AddSibling(a, c)
+	testValue(t, doc.OutputXML(false), `<?xml version="1.0"?><root><b></b><a></a><c></c></root>`)
+	if c.Parent == nil || c.Parent.Data != "root" || c.Level() != a.Level() {
+		t.Errorf("moved sibling parent/level wrong: %+v level %d", c.Parent, c.Level())
+	}
+}
