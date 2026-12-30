@@ -146,6 +146,12 @@ func FindEachWithBreak(top *Node, expr string, cb func(int, *Node) bool) {
 	}
 }
 
+// isOutsideXPathModel reports whether n is a node that XPath doesn't see: the XML
+// declaration and the DOCTYPE directive aren't among the children of the root node.
+func isOutsideXPathModel(n *Node) bool {
+	return n.Type == DeclarationNode || n.Type == NotationNode
+}
+
 type NodeNavigator struct {
 	root, curr *Node
 	attr       int
@@ -258,8 +264,8 @@ func (x *NodeNavigator) MoveToChild() bool {
 	if node := x.curr.FirstChild; node != nil {
 		curr := x.curr
 		x.curr = node
-		// The XML declaration is not a node in the XPath data model.
-		if node.Type != DeclarationNode || x.MoveToNext() {
+		// The XML declaration and DOCTYPE are not nodes in the XPath data model.
+		if !isOutsideXPathModel(node) || x.MoveToNext() {
 			return true
 		}
 		x.curr = curr
@@ -282,7 +288,7 @@ func (x *NodeNavigator) MoveToFirst() bool {
 		}
 		x.curr = node
 	}
-	if x.curr.Type == DeclarationNode {
+	if isOutsideXPathModel(x.curr) {
 		x.MoveToNext()
 	}
 	return x.curr != curr
@@ -299,7 +305,7 @@ func (x *NodeNavigator) MoveToNext() bool {
 	}
 	for node := x.curr.NextSibling; node != nil; node = x.curr.NextSibling {
 		x.curr = node
-		if x.curr.Type != DeclarationNode && (x.curr.Type != TextNode || strings.TrimSpace(x.curr.Data) != "") {
+		if !isOutsideXPathModel(x.curr) && (x.curr.Type != TextNode || strings.TrimSpace(x.curr.Data) != "") {
 			return true
 		}
 	}
@@ -313,7 +319,7 @@ func (x *NodeNavigator) MoveToPrevious() bool {
 	}
 	for node := x.curr.PrevSibling; node != nil; node = x.curr.PrevSibling {
 		x.curr = node
-		if x.curr.Type != DeclarationNode && (x.curr.Type != TextNode || strings.TrimSpace(x.curr.Data) != "") {
+		if !isOutsideXPathModel(x.curr) && (x.curr.Type != TextNode || strings.TrimSpace(x.curr.Data) != "") {
 			return true
 		}
 	}

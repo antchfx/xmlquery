@@ -235,6 +235,36 @@ func TestXPathSkipsDeclarationNode(t *testing.T) {
 	}
 }
 
+func TestXPathSkipsDoctype(t *testing.T) {
+	// A DOCTYPE is not a node in the XPath data model, in particular not a text node.
+	const doc = `<?xml version="1.0"?><!DOCTYPE r SYSTEM "r.dtd"><r>a<b/></r>`
+	for _, tc := range []struct {
+		expr string
+		want interface{}
+	}{
+		{`count(//text())`, float64(1)},
+		{`string(//text())`, "a"},
+		{`count(/node())`, float64(1)},
+		{`name(/node()[1])`, "r"},
+		{`count(/r/preceding-sibling::node())`, float64(0)},
+		{`count(/r/preceding::node())`, float64(0)},
+	} {
+		t.Run(tc.expr, func(t *testing.T) {
+			got := xpath.MustCompile(tc.expr).Evaluate(CreateXPathNavigator(loadXML(doc)))
+			if got != tc.want {
+				t.Errorf("got %#v, want %#v", got, tc.want)
+			}
+		})
+	}
+	if n := len(Find(loadXML(doc), "//text()")); n != 1 {
+		t.Errorf("//text() selected %d nodes, want 1", n)
+	}
+	// The DOCTYPE is still part of the document tree.
+	if out := loadXML(doc).OutputXML(true); out != `<?xml version="1.0"?><!DOCTYPE r SYSTEM "r.dtd"><r>a<b></b></r>` {
+		t.Errorf("OutputXML() = %q", out)
+	}
+}
+
 func TestXPathAttributeAxisExcludesNamespaceDeclarations(t *testing.T) {
 	doc, err := Parse(strings.NewReader(`<root xmlns="urn:default" xmlns:p="urn:test" id="1" xml:lang="en" p:code="x" p:xmlns="ordinary"/>`))
 	if err != nil {
