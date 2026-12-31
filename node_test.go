@@ -177,6 +177,37 @@ func TestAddAttr(t *testing.T) {
 	}
 }
 
+func TestAddedAttributeNamespaces(t *testing.T) {
+	doc := loadXML(`<root xmlns:p="urn:outer" xmlns:q="urn:inherited">
+		<item xmlns="urn:default" xmlns:p="urn:local"/>
+	</root>`)
+	item := FindOne(doc, "/*/*")
+	if item == nil {
+		t.Fatal("item not found")
+	}
+	AddAttr(item, "q:href", "target")
+	item.SetAttr("p:code", "A")
+	item.SetAttr("xml:lang", "en")
+	item.SetAttr("id", "plain")
+
+	for _, tc := range []struct{ namespace, value string }{
+		{"urn:inherited", "target"},
+		{"urn:local", "A"},
+		{"http://www.w3.org/XML/1998/namespace", "en"},
+		{"", "plain"},
+	} {
+		expr := `@*[namespace-uri()='` + tc.namespace + `']`
+		attrs := Find(item, expr)
+		if len(attrs) != 1 {
+			t.Errorf("%s matched %d attributes, want 1", expr, len(attrs))
+			continue
+		}
+		if got := attrs[0].InnerText(); got != tc.value {
+			t.Errorf("%s returned %q, want %q", expr, got, tc.value)
+		}
+	}
+}
+
 func TestSetAttr(t *testing.T) {
 	for _, test := range []struct {
 		name     string

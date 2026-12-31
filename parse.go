@@ -164,7 +164,7 @@ func (p *parser) lineNumberAtOffset(offset int64) int {
 
 func (p *parser) parse() (*Node, error) {
 	p.once.Do(func() {
-		p.space2prefix = map[string]*xmlnsPrefix{"http://www.w3.org/XML/1998/namespace": {name: "xml", level: 0}}
+		p.space2prefix = map[string]*xmlnsPrefix{xmlNamespaceURI: {name: "xml", level: 0}}
 	})
 
 	var streamElementNodeCounter int
