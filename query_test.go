@@ -115,6 +115,32 @@ func TestXPathCdUp(t *testing.T) {
 	}
 }
 
+func TestXPathAttributeContext(t *testing.T) {
+	doc := loadXML(`<item xmlns:p="urn:test" p:code="A&amp;B"/>`)
+	attr := FindOne(doc, `/item/@p:code`)
+	if attr == nil {
+		t.Fatal("missing p:code")
+	}
+	if got := FindOne(attr, `.`); got != attr {
+		t.Error("self did not return the original attribute")
+	}
+	if got := FindOne(attr, `..`); got != attr.Parent {
+		t.Error("parent did not return the owning element")
+	}
+	if got := FindOne(attr, `node()`); got != nil {
+		t.Error("the attribute value was exposed as a child node")
+	}
+	for expr, want := range map[string]string{
+		`name(.)`:          "p:code",
+		`namespace-uri(.)`: "urn:test",
+		`string(.)`:        "A&B",
+	} {
+		if got := xpath.MustCompile(expr).Evaluate(CreateXPathNavigator(attr)); got != want {
+			t.Errorf("%s = %q, want %q", expr, got, want)
+		}
+	}
+}
+
 func TestInvalidXPathExpression(t *testing.T) {
 	doc := &Node{}
 	_, err := QueryAll(doc, "//a[@a==1]")
