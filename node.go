@@ -34,6 +34,8 @@ const (
 	ProcessingInstruction
 )
 
+const xmlNamespaceURI = "http://www.w3.org/XML/1998/namespace"
+
 type Attr struct {
 	Name         xml.Name
 	Value        string
@@ -425,12 +427,33 @@ func AddAttr(n *Node, key, val string) bool {
 	if n.HasAttr(key) {
 		return false
 	}
+	name := newXMLName(key)
 	attr := Attr{
-		Name:  newXMLName(key),
-		Value: val,
+		Name:         name,
+		Value:        val,
+		NamespaceURI: n.attributeNamespace(name.Space),
 	}
 	n.Attr = append(n.Attr, attr)
 	return true
+}
+
+func (n *Node) attributeNamespace(prefix string) string {
+	switch prefix {
+	case "", "xmlns":
+		// Default namespaces do not apply to unprefixed attributes.
+		return ""
+	case "xml":
+		return xmlNamespaceURI
+	}
+	decl := xml.Name{Space: "xmlns", Local: prefix}
+	for ; n != nil; n = n.Parent {
+		for _, attr := range n.Attr {
+			if attr.Name == decl {
+				return attr.Value
+			}
+		}
+	}
+	return ""
 }
 
 // HasAttr determines if an attribute exists.
