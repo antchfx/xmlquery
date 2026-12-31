@@ -48,7 +48,7 @@ func CreateXPathNavigator(top *Node) *NodeNavigator {
 
 func getCurrentNode(it *xpath.NodeIterator) *Node {
 	n := it.Current().(*NodeNavigator)
-	if n.NodeType() == xpath.AttributeNode {
+	if n.attr != -1 && n.NodeType() == xpath.AttributeNode {
 		childNode := &Node{
 			Type: TextNode,
 			Data: n.Value(),
@@ -157,6 +157,8 @@ func (x *NodeNavigator) Current() *Node {
 
 func (x *NodeNavigator) NodeType() xpath.NodeType {
 	switch x.curr.Type {
+	case AttributeNode:
+		return xpath.AttributeNode
 	case CommentNode:
 		return xpath.CommentNode
 	case TextNode, CharDataNode, NotationNode:
@@ -183,11 +185,8 @@ func (x *NodeNavigator) LocalName() string {
 }
 
 func (x *NodeNavigator) Prefix() string {
-	if x.NodeType() == xpath.AttributeNode {
-		if x.attr != -1 {
-			return x.curr.Attr[x.attr].Name.Space
-		}
-		return ""
+	if x.attr != -1 && x.NodeType() == xpath.AttributeNode {
+		return x.curr.Attr[x.attr].Name.Space
 	}
 	return x.curr.Prefix
 }
@@ -210,7 +209,7 @@ func (x *NodeNavigator) Value() string {
 		return x.curr.InnerText()
 	case TextNode, CharDataNode:
 		return x.curr.Data
-	case DocumentNode:
+	case AttributeNode, DocumentNode:
 		return x.curr.InnerText()
 	}
 	return ""
@@ -251,6 +250,11 @@ func (x *NodeNavigator) MoveToNextAttribute() bool {
 }
 
 func (x *NodeNavigator) MoveToChild() bool {
+	// An attribute result stores its value in a text node for InnerText,
+	// but attributes have no children in XPath.
+	if x.curr.Type == AttributeNode {
+		return false
+	}
 	if x.attr != -1 {
 		x.attr = -1
 		return false
