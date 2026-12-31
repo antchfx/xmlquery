@@ -697,6 +697,30 @@ func TestOutputXMLWithCommentNode(t *testing.T) {
 	}
 }
 
+func TestSubtreeInheritsSpace(t *testing.T) {
+	for _, tc := range []struct {
+		xml, want string
+		options   []OutputOption
+	}{
+		{`<a xml:space="preserve"><b><c> text </c></b></a>`, " text ", []OutputOption{WithoutPreserveSpace()}},
+		{`<a xml:space="preserve"><b xml:space="default"><c> text </c></b></a>`, "text", nil},
+		{`<a xml:space="default"><b xml:space="preserve"><c> text </c></b></a>`, " text ", []OutputOption{WithoutPreserveSpace()}},
+	} {
+		doc, err := Parse(strings.NewReader(tc.xml))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := FindOne(doc, "//c")
+		if got := c.OutputXMLWithOptions(tc.options...); got != tc.want {
+			t.Errorf("inner XML for %s: got %q, want %q", tc.xml, got, tc.want)
+		}
+		want := "<c>" + tc.want + "</c>"
+		if got := c.OutputXMLWithOptions(append(tc.options, WithOutputSelf())...); got != want {
+			t.Errorf("outer XML for %s: got %q, want %q", tc.xml, got, want)
+		}
+	}
+}
+
 func TestOutputXMLWithSpaceParent(t *testing.T) {
 	s := `<?xml version="1.0" encoding="utf-8"?>
 	<class_list>

@@ -396,8 +396,16 @@ func (n *Node) WriteWithOptions(writer io.Writer, opts ...OutputOption) (err err
 	for _, opt := range opts {
 		opt(config)
 	}
-	pastPreserveSpaces := config.preserveSpaces
-	preserveSpaces := calculatePreserveSpaces(n, pastPreserveSpaces)
+	// A subtree may inherit xml:space from outside the part being written.
+	// Only the closest declaration applies. Children inherit it via outputXML.
+	preserveSpaces := config.preserveSpaces
+	for ancestor := n; ancestor != nil; ancestor = ancestor.Parent {
+		space := ancestor.SelectAttr("xml:space")
+		if space == "preserve" || space == "default" {
+			preserveSpaces = space == "preserve"
+			break
+		}
+	}
 	b := bufio.NewWriter(writer)
 	defer func() {
 		if flushErr := b.Flush(); err == nil {
