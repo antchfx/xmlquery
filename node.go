@@ -109,6 +109,7 @@ func WithoutPreserveSpace() OutputOption {
 }
 
 // WithIndentation sets the indentation string used for formatting the output.
+// It does not add whitespace inside elements with non-blank text or CDATA.
 func WithIndentation(indentation string) OutputOption {
 	return func(oc *outputConfiguration) {
 		oc.useIndentation = indentation
@@ -197,6 +198,20 @@ func newIndentation(indent string, w io.Writer) *indentation {
 		indent: indent,
 		w:      w,
 	}
+}
+
+// forChildren keeps mixed content inline. Indenting a child element or the
+// closing tag would insert whitespace into the parent's text.
+func (i *indentation) forChildren(n *Node) *indentation {
+	if i == nil || n.Type != ElementNode {
+		return i
+	}
+	for child := n.FirstChild; child != nil; child = child.NextSibling {
+		if child.Type == CharDataNode || (child.Type == TextNode && strings.Trim(child.Data, " \t\r\n") != "") {
+			return nil
+		}
+	}
+	return i
 }
 
 func (i *indentation) NewLine() (err error) {
@@ -345,8 +360,9 @@ func outputXML(w io.Writer, n *Node, preserveSpaces bool, config *outputConfigur
 	if err != nil {
 		return
 	}
+	childIndent := indent.forChildren(n)
 	for child := n.FirstChild; child != nil; child = child.NextSibling {
-		err = outputXML(w, child, preserveSpaces, config, indent)
+		err = outputXML(w, child, preserveSpaces, config, childIndent)
 		if err != nil {
 			return
 		}
@@ -409,6 +425,7 @@ func (n *Node) WriteWithOptions(writer io.Writer, opts ...OutputOption) (err err
 	if config.printSelf && n.Type != DocumentNode {
 		err = outputXML(b, n, preserveSpaces, config, ident)
 	} else {
+		ident = ident.forChildren(n)
 		for n := n.FirstChild; n != nil; n = n.NextSibling {
 			err = outputXML(b, n, preserveSpaces, config, ident)
 			if err != nil {
