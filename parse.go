@@ -351,6 +351,11 @@ func (p *parser) parse() (*Node, error) {
 				}
 				AddSibling(p.prev.Parent, node)
 			}
+			// Keep appending at the tail of a run of mixed content. Before
+			// the prolog, leave prev on the document for the root element.
+			if p.level > 0 {
+				p.prev = node
+			}
 		case xml.Comment:
 			node := &Node{Type: CommentNode, Data: string(tok), level: p.level, LineNumber: lineNumber}
 			if p.prev.Type == DocumentNode {
@@ -359,7 +364,6 @@ func (p *parser) parse() (*Node, error) {
 				// Attaching it as a sibling of the document node would lose it.
 				node.level = 1
 				AddChild(p.prev, node)
-				p.prev = node
 				p.level = 1
 			} else if p.level == p.prev.level {
 				AddSibling(p.prev, node)
@@ -371,6 +375,7 @@ func (p *parser) parse() (*Node, error) {
 				}
 				AddSibling(p.prev.Parent, node)
 			}
+			p.prev = node
 		case xml.ProcInst: // Processing Instruction
 			level := p.level
 			if p.prev.Type == DocumentNode {

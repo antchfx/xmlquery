@@ -10,6 +10,41 @@ import (
 	"testing"
 )
 
+func TestMixedContentAfterChild(t *testing.T) {
+	doc, err := Parse(strings.NewReader("<r><a/>b<!--c--><![CDATA[d]]>e<f/>g</r>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := FindOne(doc, "/r")
+	if got := root.InnerText(); got != "bdeg" {
+		t.Fatalf("InnerText = %q, want bdeg", got)
+	}
+	children := root.ChildNodes()
+	if len(children) != 7 {
+		t.Fatalf("got %d children, want 7", len(children))
+	}
+	for i, child := range children {
+		if child.Parent != root || i > 0 && child.PrevSibling != children[i-1] {
+			t.Fatalf("incorrect links at child %d", i)
+		}
+	}
+}
+
+func BenchmarkParseMixedContentAfterChild(b *testing.B) {
+	for _, n := range []int{64, 512, 4096} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			input := "<r><a/>" + strings.Repeat("text<!--note-->", n) + "</r>"
+			b.SetBytes(int64(len(input)))
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := Parse(strings.NewReader(input)); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
 func TestLoadURLSuccess(t *testing.T) {
 	contentTypes := []string{
 		"application/vnd.paos.xml",
