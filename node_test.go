@@ -886,6 +886,29 @@ func TestOutputXMLWithIndentation(t *testing.T) {
 	}
 }
 
+func TestOutputXMLWithIndentationMixedContent(t *testing.T) {
+	for _, content := range []string{
+		"Hello <b>world</b>!",
+		"<b>Read</b> more",
+		"See <a><i>this</i></a>",
+		"<![CDATA[Hello ]]><b>world</b>",
+	} {
+		doc, err := Parse(strings.NewReader("<root><p>" + content + "</p><next>ok</next></root>"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := FindOne(doc, "/root")
+		got := root.OutputXMLWithOptions(WithOutputSelf(), WithIndentation("  "))
+		want := "\n<root>\n  <p>" + content + "</p>\n  <next>ok</next>\n</root>"
+		if got != want {
+			t.Errorf("indented output = %q, want %q", got, want)
+		}
+		if got := FindOne(doc, "/root/p").OutputXMLWithOptions(WithIndentation("  ")); got != content {
+			t.Errorf("inner XML = %q, want %q", got, content)
+		}
+	}
+}
+
 func TestNodeLevel(t *testing.T) {
 	s := `<?xml version="1.0" encoding="utf-8"?>
 	<class_list>
