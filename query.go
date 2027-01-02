@@ -23,6 +23,9 @@ func (n *Node) SelectElement(name string) *Node {
 
 // SelectAttr returns the attribute value with the specified name.
 func (n *Node) SelectAttr(name string) string {
+	if n == nil {
+		return ""
+	}
 	if n.Type == AttributeNode {
 		if n.Data == name {
 			return n.InnerText()
@@ -41,8 +44,11 @@ func (n *Node) SelectAttr(name string) string {
 var _ xpath.NodeNavigator = &NodeNavigator{}
 
 // CreateXPathNavigator creates a new xpath.NodeNavigator for the specified
-// XML Node.
+// XML Node. A nil node represents an empty document.
 func CreateXPathNavigator(top *Node) *NodeNavigator {
+	if top == nil {
+		top = &Node{Type: DocumentNode}
+	}
 	return &NodeNavigator{curr: top, root: top, attr: -1}
 }
 
@@ -109,6 +115,9 @@ func Query(top *Node, expr string) (*Node, error) {
 // QuerySelectorAll searches all of the XML Node that matches the specified
 // XPath selectors.
 func QuerySelectorAll(top *Node, selector *xpath.Expr) []*Node {
+	if top == nil || selector == nil {
+		return nil
+	}
 	t := selector.Select(CreateXPathNavigator(top))
 	var elems []*Node
 	for t.MoveNext() {
@@ -120,6 +129,9 @@ func QuerySelectorAll(top *Node, selector *xpath.Expr) []*Node {
 // QuerySelector returns the first matched XML Node by the specified XPath
 // selector.
 func QuerySelector(top *Node, selector *xpath.Expr) *Node {
+	if top == nil || selector == nil {
+		return nil
+	}
 	t := selector.Select(CreateXPathNavigator(top))
 	if t.MoveNext() {
 		return getCurrentNode(t)
