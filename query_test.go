@@ -68,6 +68,29 @@ func TestQueryAttributeNamespace(t *testing.T) {
 	}
 }
 
+func TestXPathEmptyContext(t *testing.T) {
+	var missing *Node
+	if missing.SelectAttr("id") != "" || CreateXPathNavigator(missing).MoveToChild() {
+		t.Fatal("nil context has content")
+	}
+	if n, err := Query(missing, "."); err != nil || n != nil {
+		t.Fatalf("Query(nil) = %v, %v", n, err)
+	}
+	if nodes, err := QueryAll(missing, "//*"); err != nil || len(nodes) != 0 {
+		t.Fatalf("QueryAll(nil) = %v, %v", nodes, err)
+	}
+	if _, err := Query(missing, "[invalid"); err == nil {
+		t.Fatal("missing context suppressed an invalid expression")
+	}
+	empty := FindOne(loadXML(`<root><item id=""/><item/></root>`), "/root/item[1]")
+	if QuerySelector(empty, nil) != nil || len(QuerySelectorAll(empty, nil)) != 0 {
+		t.Fatal("nil selector matched nodes")
+	}
+	if FindOne(empty, "node()") != nil || FindOne(empty, "@id") == nil || empty.InnerText() != "" {
+		t.Fatal("empty element or empty attribute incorrectly selected")
+	}
+}
+
 func TestXPath(t *testing.T) {
 	if list := Find(doc, "//book"); len(list) != 3 {
 		t.Fatal("count(//book) != 3")
